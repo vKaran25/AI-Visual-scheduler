@@ -14,6 +14,8 @@ Understand the latest request using conversation, current calendar, presets and 
 Classify plan/action/availability/research/chat. For plans extract exact start_date/end_date, total_minutes,
 session_minutes, available local dates/start/end, optional exact days_count and ordering.
 Greetings, general questions and follow-up advice are chat, and require a conversation work order.
+A statement that an event is already planned or exists is context, not an instruction to create it.
+Create or change calendar events only when the user actually requests a change; otherwise respond conversationally.
 If a request asks both to change the calendar and for advice or an explanation, assign both an action
 worker and a conversation worker so both parts are answered. Use recent messages for follow-up context.
 Expand a user's stated weekdays/hours into dated availability within their date range.
