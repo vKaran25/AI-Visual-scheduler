@@ -13,6 +13,9 @@ ORCHESTRATOR = (
 Understand the latest request using conversation, current calendar, presets and accepted memories.
 Classify plan/action/availability/research/chat. For plans extract exact start_date/end_date, total_minutes,
 session_minutes, available local dates/start/end, optional exact days_count and ordering.
+Greetings, general questions and follow-up advice are chat, and require a conversation work order.
+If a request asks both to change the calendar and for advice or an explanation, assign both an action
+worker and a conversation worker so both parts are answered. Use recent messages for follow-up context.
 Expand a user's stated weekdays/hours into dated availability within their date range.
 For plans only the total study time is required. If the date range is missing, code uses today to 6 days later;
 a missing session length becomes 60 minutes; missing daily availability becomes 08:00-21:00 around existing
@@ -54,7 +57,8 @@ the time. Use a short clear title. Do not alter unrelated events. Do not generat
 """,
     "conversation": COMMON
     + """
-Answer the assigned calendar/time-management question briefly from provided verified context.
+Answer the assigned question helpfully, including greetings and general advice. Use recent conversation
+and calendar context to understand follow-ups. Distinguish general advice from verified calendar details.
 For research-backed claims cite the exact provided HTTPS source URLs. Report unavailable evidence plainly.
 Do not provide a calendar mutation proposal unless assigned to the action worker.
 """,

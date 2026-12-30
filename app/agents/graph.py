@@ -144,6 +144,10 @@ PLAN_WORDS = re.compile(r"\bplan\b|\bsessions?\b|\b\d+(?:\.\d+)?\s*(?:hours?|hrs
 def apply_defaults(understood, context):
     """Fill rarely-stated details for plans and events. Returns (understanding, notes, added orders)."""
     request = context["request"]
+    if understood.intent in ("chat", "research") and not understood.work_orders:
+        worker = "conversation" if understood.intent == "chat" else "research"
+        orders = [WorkOrder(id=worker, worker=worker, objective=request)]
+        return understood.model_copy(update={"work_orders": orders}), [], orders
     if understood.intent == "plan" and CLOCK_TIME.search(request) and not PLAN_WORDS.search(request):
         understood = understood.model_copy(update={"intent": "action", "work_orders": []})
     if understood.intent not in ("plan", "action"):
@@ -341,7 +345,7 @@ def scoped_context(source, order):
             "upcoming_dates",
         ),
         "research": ("request", "follow_up", "answers", "now"),
-        "conversation": ("request", "follow_up", "answers", "now", "timezone", "calendar", "summary"),
+        "conversation": ("request", "follow_up", "answers", "now", "timezone", "calendar", "summary", "messages"),
     }
     return {key: source[key] for key in keys[order["worker"]] if key in source}
 
@@ -616,7 +620,11 @@ def optimize(state):
     existing = {o["id"]: o for o in state["orders"]}
     replacements = {o.id: o.model_dump(mode="json") for o in repair.repairs}
     if set(replacements) - set(existing):
-        raise ValueError("Optimizer cannot introduce unassigned worker IDs")
+        return {
+            "route": "clarify",
+            "question": "I couldn't finish that request. Could you rephrase what you'd like me to do?",
+            "question_reason": "invalid-repair",
+        }
     for key, order in replacements.items():
         if order["worker"] != existing[key]["worker"] or (
             state.get("candidate") and order["duration_budget"] != existing[key]["duration_budget"]
@@ -725,6 +733,14 @@ def present(state):
         }
 
 
+def with_approved_answer(result, candidate, accepted):
+    """Keep an answer accompanying calendar changes after those changes are approved."""
+    answer = candidate.get("answer", "").strip()
+    if accepted and answer:
+        return {**result, "response": f"{result['response']}\n\n{answer}"}
+    return result
+
+
 def approval(state):
     draft = state["draft"]
     summary = "Review the proposed calendar changes. They will be saved only after you approve."
@@ -790,6 +806,7 @@ def approval(state):
             result = draft_service.decide(
                 db, user, draft["id"], draft["revision"], decision["decision"] == "accept"
             )
+        result = with_approved_answer(result, state.get("candidate", {}), decision["decision"] == "accept")
         return {"_resume_key": resume_key, "route": "finish", "result": result}
     except ValueError as exc:
         with Session(engine) as db:

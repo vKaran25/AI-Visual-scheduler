@@ -74,6 +74,32 @@ def reload(db, run):
     return db.get(AgentRun, run.id)
 
 
+def test_chat_followup_uses_prior_messages_and_finishes(db, user, graph, monkeypatch):
+    captured = {}
+
+    def generate(role, prompt, data, output_type, cache_key):
+        if role == "orchestrator":
+            return Understanding(intent="chat")
+        if role == "conversation":
+            captured.update(data["context"])
+            return WorkerOutput(answer="Try push-ups and a chest press.")
+        raise AssertionError(role)
+
+    monkeypatch.setattr("app.integrations.openrouter.generate", generate)
+    first = enqueue(db, user, "Schedule a chest workout")
+    assert run_once(graph)
+    first = reload(db, first)
+    assert first.status == "completed"
+    followup = run_service.enqueue(
+        db, user, AgentChatRequest(prompt="What exercises?", session_id=first.session_id)
+    )
+    assert run_once(graph)
+    followup = reload(db, followup)
+    assert followup.status == "completed", followup.error
+    assert "push-ups" in followup.result["response"]
+    assert any("chest workout" in m["content"] for m in captured["messages"])
+
+
 def test_combined_graph_repairs_then_waits_for_approval(db, user, graph, monkeypatch):
     counts = setup_model(monkeypatch, repair=True)
     run = enqueue(db, user)
